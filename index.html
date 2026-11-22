@@ -13,7 +13,7 @@
   :root {
     --rose: #AE6989; --rose-escuro: #8E5070; --creme: #FFEFD2; --ouro: #C9A66B;
     --fundo: #FBF7F2; --cartao: #FFFFFF; --texto: #2B2024; --suave: #75666C; --linha: #EADFD6;
-    --ok: #2F7D4F; --erro: #B3261E;
+    --ok: #2F7D4F; --erro: #B3261E; --verde: #2E9D57;
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
@@ -75,6 +75,17 @@
   .tipo { padding: 10px 16px 4px; font-size: .78rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
     color: var(--suave); background: var(--fundo); border-top: 1px solid var(--linha); }
   details > .tipo:first-of-type { border-top: 0; }
+  button.postado { flex-shrink: 0; display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 13px 0 9px;
+    border-radius: 999px; border: 1.5px solid var(--linha); background: var(--cartao); color: var(--suave);
+    font: 600 .85rem/1 inherit; font-family: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  button.postado .caixinha { width: 22px; height: 22px; border-radius: 6px; border: 2px solid var(--suave);
+    display: grid; place-items: center; font-size: 14px; line-height: 1; color: transparent; }
+  button.postado[aria-pressed="true"] { background: var(--verde); border-color: var(--verde); color: #fff; }
+  button.postado[aria-pressed="true"] .caixinha { border-color: #fff; background: #fff; color: var(--verde); }
+  button.postado:active { transform: scale(.96); }
+  button.postado:disabled { opacity: .6; }
+  details.cartao.foi-postado > summary .titulo { color: var(--suave); }
+  details.cartao.foi-postado { border-left: 5px solid var(--verde); }
   .rodape { text-align: center; color: var(--suave); font-size: .82rem; margin-top: 30px; }
   @media (max-width: 480px) {
     li { padding: 10px 12px 10px 16px; gap: 8px; }
@@ -105,7 +116,7 @@
 
   <section id="secao-prontos" hidden>
     <h2>Prontos para postar</h2>
-    <p class="dica">Toque no tema para ver os arquivos.</p>
+    <p class="dica">Toque no tema para ver os arquivos. Depois de postar, marque <b>Postado</b> para saber o que já foi.</p>
     <div id="prontos"></div>
   </section>
 
@@ -197,6 +208,7 @@ function tipoDoArquivo(a) {
 }
 
 const abertos = new Set(); // temas abertos, para não fechar tudo quando a lista recarrega
+let postados = {}; // tema -> data em que foi marcado como postado (guardado no Supabase)
 
 function linhaDoArquivo(a, comBotaoVer) {
   const botoes = el("div", { class: "botoes" }, [
@@ -233,16 +245,42 @@ function cartaoDoGrupo(g, comBotaoVer) {
   const total = g.arquivos.reduce((s, a) => s + (a.tamanho || 0), 0);
   resumo.push(tamanho(total));
 
+  const textoResumo = [data, resumo.join(" · ")].filter(Boolean).join(" — ");
+  const linhaResumo = el("div", { class: "resumo", text: textoResumo });
+  const botaoPostado = g.pasta === "prontos" ? el("button", { type: "button", class: "postado" }) : null;
   const caixa = el("details", { class: "cartao" }, [
     el("summary", {}, [
-      el("div", { class: "cabeca" }, [
-        el("div", { class: "titulo", text: titulo }),
-        el("div", { class: "resumo", text: [data, resumo.join(" · ")].filter(Boolean).join(" — ") }),
-      ]),
+      el("div", { class: "cabeca" }, [el("div", { class: "titulo", text: titulo }), linhaResumo]),
+      botaoPostado,
       el("span", { class: "seta", "aria-hidden": "true", text: "▾" }),
     ]),
     ...partes,
   ]);
+  if (botaoPostado) {
+    const mostrar = () => {
+      const quando = postados[g.nome];
+      botaoPostado.setAttribute("aria-pressed", quando ? "true" : "false");
+      botaoPostado.replaceChildren(el("span", { class: "caixinha", "aria-hidden": "true", text: "✓" }),
+        document.createTextNode("Postado"));
+      botaoPostado.title = quando ? "Já postado. Toque para desmarcar." : "Toque quando postar.";
+      caixa.classList.toggle("foi-postado", !!quando);
+      linhaResumo.textContent = quando ? "Postado em " + new Date(quando).toLocaleDateString("pt-BR") + " · " + textoResumo : textoResumo;
+    };
+    mostrar();
+    botaoPostado.addEventListener("click", async (ev) => {
+      ev.preventDefault(); ev.stopPropagation(); // não abre nem fecha o tema
+      const antes = postados[g.nome];
+      if (antes) delete postados[g.nome]; else postados[g.nome] = new Date().toISOString();
+      mostrar(); botaoPostado.disabled = true;
+      try {
+        postados = (await chamar("marcar_postado", { tema: g.nome, postado: !antes })).postados || postados;
+      } catch (e) {
+        if (antes) postados[g.nome] = antes; else delete postados[g.nome];
+        aviso("Não deu para salvar a marcação agora (" + e.message + "). Tente de novo.", true);
+      }
+      botaoPostado.disabled = false; mostrar();
+    });
+  }
   if (abertos.has(chave)) caixa.open = true;
   caixa.addEventListener("toggle", () => { caixa.open ? abertos.add(chave) : abertos.delete(chave); });
   return caixa;
@@ -253,6 +291,7 @@ async function carregar() {
   try {
     const dados = await chamar("listar");
     carregadoEm = Date.now();
+    postados = dados.postados || {};
     const prontos = dados.grupos.filter((g) => g.pasta === "prontos");
     const recebidos = dados.grupos.filter((g) => g.pasta === "recebidos");
     const caixa = $("#prontos"); caixa.replaceChildren();
