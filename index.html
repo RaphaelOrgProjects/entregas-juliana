@@ -86,6 +86,20 @@
   button.postado:disabled { opacity: .6; }
   details.cartao.foi-postado > summary .titulo { color: var(--suave); }
   details.cartao.foi-postado { border-left: 5px solid var(--verde); }
+  /* RideSafe Locadora: seção separada, preta e roxa, para não confundir com a estética */
+  .faixa-ridesafe { background: #0B0714; background-image: radial-gradient(circle at 50% 40%, #3B2A7A 0, #0B0714 75%);
+    border-radius: 14px; padding: 22px 16px 18px; margin: 34px 0 12px; text-align: center; color: #fff; }
+  .faixa-ridesafe img { width: 230px; max-width: 70%; height: auto; display: block; margin: 0 auto 10px; }
+  .faixa-ridesafe h2 { font: 700 1.05rem/1.3 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    margin: 0; color: #fff !important; letter-spacing: .04em; text-transform: uppercase; }
+  .faixa-ridesafe p { margin: 6px 0 0; font-size: .88rem; color: #CFC4FB; }
+  details.cartao.ridesafe { border-color: #7C3AED; border-left: 5px solid #7C3AED; }
+  details.cartao.ridesafe.foi-postado { border-left-color: var(--verde); }
+  details.cartao.ridesafe .selo { display: inline-block; margin-bottom: 3px; padding: 2px 8px; border-radius: 99px;
+    background: #7C3AED; color: #fff; font-size: .68rem; font-weight: 700; letter-spacing: .07em; }
+  details.cartao.ridesafe a.botao { background: #7C3AED; }
+  details.cartao.ridesafe a.botao.claro { background: transparent; color: #7C3AED; border-color: #7C3AED; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) details.cartao.ridesafe a.botao.claro { color: #B8A5FB; } }
   .rodape { text-align: center; color: var(--suave); font-size: .82rem; margin-top: 30px; }
   @media (max-width: 480px) {
     li { padding: 10px 12px 10px 16px; gap: 8px; }
@@ -120,6 +134,15 @@
     <div id="prontos"></div>
   </section>
 
+  <section id="secao-ridesafe" hidden>
+    <div class="faixa-ridesafe">
+      <img src="logo-ridesafe.png" alt="RideSafe Locadora">
+      <h2>RideSafe Locadora · prontos para postar</h2>
+      <p>Conteúdo da locadora, separado da estética. Marque <b>Postado</b> depois de publicar.</p>
+    </div>
+    <div id="ridesafe"></div>
+  </section>
+
   <p class="rodape">Os links de download valem por 1 hora. Se um botão parar de funcionar, recarregue a página.<br>
   Os arquivos ficam aqui por 60 dias.</p>
 </main>
@@ -147,7 +170,11 @@ function tamanho(n) {
   return Math.max(1, Math.round(n / 1024)) + " KB";
 }
 
+// Trabalho da RideSafe Locadora: a pasta tem "ridesafe" logo depois da data (AAAA-MM-DD-ridesafe-titulo).
+const ehRideSafe = (nome) => /^\d{4}-\d{2}-\d{2}-ridesafe(-|$)/i.test(nome);
+
 function tituloDoTrabalho(nome) {
+  nome = nome.replace(/^(\d{4}-\d{2}-\d{2})-ridesafe-?/i, "$1-");
   const m = nome.match(/^(\d{4})-(\d{2})-(\d{2})-?(.*)$/);
   if (!m) return { titulo: nome.replace(/-/g, " "), data: "" };
   const t = m[4].replace(/-/g, " ").trim();
@@ -248,9 +275,11 @@ function cartaoDoGrupo(g, comBotaoVer) {
   const textoResumo = [data, resumo.join(" · ")].filter(Boolean).join(" — ");
   const linhaResumo = el("div", { class: "resumo", text: textoResumo });
   const botaoPostado = g.pasta === "prontos" ? el("button", { type: "button", class: "postado" }) : null;
-  const caixa = el("details", { class: "cartao" }, [
+  const daRideSafe = g.pasta === "prontos" && ehRideSafe(g.nome);
+  const caixa = el("details", { class: "cartao" + (daRideSafe ? " ridesafe" : "") }, [
     el("summary", {}, [
-      el("div", { class: "cabeca" }, [el("div", { class: "titulo", text: titulo }), linhaResumo]),
+      el("div", { class: "cabeca" }, [daRideSafe ? el("span", { class: "selo", text: "RIDESAFE LOCADORA" }) : null,
+        el("div", { class: "titulo", text: titulo }), linhaResumo]),
       botaoPostado,
       el("span", { class: "seta", "aria-hidden": "true", text: "▾" }),
     ]),
@@ -292,11 +321,15 @@ async function carregar() {
     const dados = await chamar("listar");
     carregadoEm = Date.now();
     postados = dados.postados || {};
-    const prontos = dados.grupos.filter((g) => g.pasta === "prontos");
+    const prontos = dados.grupos.filter((g) => g.pasta === "prontos" && !ehRideSafe(g.nome));
+    const daLocadora = dados.grupos.filter((g) => g.pasta === "prontos" && ehRideSafe(g.nome));
     const recebidos = dados.grupos.filter((g) => g.pasta === "recebidos");
     const caixa = $("#prontos"); caixa.replaceChildren();
     if (!prontos.length) caixa.appendChild(el("p", { class: "vazio", text: "Ainda não tem nada pronto por aqui." }));
     prontos.forEach((g) => caixa.appendChild(cartaoDoGrupo(g, true)));
+    const rs = $("#ridesafe"); rs.replaceChildren();
+    daLocadora.forEach((g) => rs.appendChild(cartaoDoGrupo(g, true)));
+    $("#secao-ridesafe").hidden = !daLocadora.length;
     const rec = $("#recebidos"); rec.replaceChildren();
     if (recebidos.length) {
       rec.appendChild(el("h2", { text: "O que você já enviou" }));
