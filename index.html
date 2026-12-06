@@ -87,12 +87,26 @@
   details.cartao.foi-postado > summary .titulo { color: var(--suave); }
   details.cartao.foi-postado { border-left: 5px solid var(--verde); }
   /* RideSafe Locadora: seção separada, preta e roxa, para não confundir com a estética */
-  .faixa-ridesafe { background: #0B0714; background-image: radial-gradient(circle at 50% 40%, #3B2A7A 0, #0B0714 75%);
-    border-radius: 14px; padding: 22px 16px 18px; margin: 34px 0 12px; text-align: center; color: #fff; }
-  .faixa-ridesafe img { width: 230px; max-width: 70%; height: auto; display: block; margin: 0 auto 10px; }
-  .faixa-ridesafe h2 { font: 700 1.05rem/1.3 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+  /* Uma sanfona por empresa: a faixa com o logo abre e fecha a lista de temas daquela empresa */
+  details.empresa { margin: 14px 0; }
+  details.empresa > summary { list-style: none; cursor: pointer; position: relative; -webkit-tap-highlight-color: transparent; }
+  details.empresa > summary::-webkit-details-marker { display: none; }
+  details.empresa > summary:focus-visible { outline: 3px solid var(--ouro); outline-offset: 2px; }
+  .faixa { border-radius: 14px; padding: 22px 52px 18px; text-align: center; color: #fff; }
+  .faixa img { max-width: 70%; height: auto; display: block; margin: 0 auto 10px; }
+  .faixa h2 { font: 700 1.05rem/1.3 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
     margin: 0; color: #fff !important; letter-spacing: .04em; text-transform: uppercase; }
-  .faixa-ridesafe p { margin: 6px 0 0; font-size: .88rem; color: #CFC4FB; }
+  .faixa p { margin: 6px 0 0; font-size: .88rem; }
+  .faixa .seta-faixa { position: absolute; right: 14px; top: 50%; margin-top: -16px; width: 32px; height: 32px; border-radius: 50%;
+    display: grid; place-items: center; background: rgba(255,255,255,.18); font-size: 1.1rem; transition: transform .2s; }
+  details.empresa[open] > summary .seta-faixa { transform: rotate(180deg); }
+  details.empresa > .dentro { padding-top: 12px; }
+  .faixa-estetica { background: var(--rose); background-image: radial-gradient(circle at 50% 40%, #C583A2 0, #8E5070 85%); }
+  .faixa-estetica img { width: 130px; }
+  .faixa-estetica p { color: #FFEFD2; }
+  .faixa-ridesafe { background: #0B0714; background-image: radial-gradient(circle at 50% 40%, #3B2A7A 0, #0B0714 75%); }
+  .faixa-ridesafe img { width: 230px; }
+  .faixa-ridesafe p { color: #CFC4FB; }
   details.cartao.ridesafe { border-color: #7C3AED; border-left: 5px solid #7C3AED; }
   details.cartao.ridesafe.foi-postado { border-left-color: var(--verde); }
   details.cartao.ridesafe .selo { display: inline-block; margin-bottom: 3px; padding: 2px 8px; border-radius: 99px;
@@ -111,7 +125,6 @@
 </head>
 <body>
 <header>
-  <img src="logo.png" alt="Dra. Juliana Girotto">
   <h1>Seus conteúdos prontos</h1>
 </header>
 <main>
@@ -128,20 +141,27 @@
     <div id="recebidos"></div>
   </section>
 
-  <section id="secao-prontos" hidden>
-    <h2>Prontos para postar</h2>
-    <p class="dica">Toque no tema para ver os arquivos. Depois de postar, marque <b>Postado</b> para saber o que já foi.</p>
-    <div id="prontos"></div>
-  </section>
+  <p id="dica-empresas" class="dica" hidden style="margin-top:26px">Toque na sua empresa para abrir. Dentro, toque no tema para ver os arquivos e marque <b>Postado</b> depois de publicar.</p>
 
-  <section id="secao-ridesafe" hidden>
-    <div class="faixa-ridesafe">
+  <details id="secao-prontos" class="empresa" hidden>
+    <summary class="faixa faixa-estetica">
+      <img src="logo.png" alt="Dra. Juliana Girotto">
+      <h2>Estética · prontos para postar</h2>
+      <p id="conta-prontos"></p>
+      <span class="seta-faixa" aria-hidden="true">▾</span>
+    </summary>
+    <div id="prontos" class="dentro"></div>
+  </details>
+
+  <details id="secao-ridesafe" class="empresa" hidden>
+    <summary class="faixa faixa-ridesafe">
       <img src="logo-ridesafe.png" alt="RideSafe Locadora">
       <h2>RideSafe Locadora · prontos para postar</h2>
-      <p>Conteúdo da locadora, separado da estética. Marque <b>Postado</b> depois de publicar.</p>
-    </div>
-    <div id="ridesafe"></div>
-  </section>
+      <p id="conta-ridesafe"></p>
+      <span class="seta-faixa" aria-hidden="true">▾</span>
+    </summary>
+    <div id="ridesafe" class="dentro"></div>
+  </details>
 
   <p class="rodape">Os links de download valem por 1 hora. Se um botão parar de funcionar, recarregue a página.<br>
   Os arquivos ficam aqui por 60 dias.</p>
@@ -307,13 +327,27 @@ function cartaoDoGrupo(g, comBotaoVer) {
         if (antes) postados[g.nome] = antes; else delete postados[g.nome];
         aviso("Não deu para salvar a marcação agora (" + e.message + "). Tente de novo.", true);
       }
-      botaoPostado.disabled = false; mostrar();
+      botaoPostado.disabled = false; mostrar(); atualizarContas();
     });
   }
   if (abertos.has(chave)) caixa.open = true;
   caixa.addEventListener("toggle", () => { caixa.open ? abertos.add(chave) : abertos.delete(chave); });
   return caixa;
 }
+
+// Sanfona de cada empresa: mostra quantos temas tem e quantos faltam postar, e lembra se estava aberta.
+let listas = { prontos: [], ridesafe: [] };
+function atualizarContas() {
+  for (const id in listas) {
+    const total = listas[id].length, falta = listas[id].filter((g) => !postados[g.nome]).length;
+    $("#conta-" + id).textContent = !total ? "Nada pronto por enquanto."
+      : total + (total === 1 ? " tema" : " temas") + " · " + (falta ? falta + " por postar" : "tudo postado");
+  }
+}
+document.querySelectorAll("details.empresa").forEach((d) => {
+  try { if (localStorage.getItem("aberta-" + d.id) === "1") d.open = true; } catch (e) {}
+  d.addEventListener("toggle", () => { try { localStorage.setItem("aberta-" + d.id, d.open ? "1" : "0"); } catch (e) {} });
+});
 
 async function carregar() {
   if (!CODIGO) { aviso("Abra esta página pelo link completo que você recebeu.", true); return; }
@@ -330,6 +364,9 @@ async function carregar() {
     const rs = $("#ridesafe"); rs.replaceChildren();
     daLocadora.forEach((g) => rs.appendChild(cartaoDoGrupo(g, true)));
     $("#secao-ridesafe").hidden = !daLocadora.length;
+    listas = { prontos, ridesafe: daLocadora };
+    atualizarContas();
+    $("#dica-empresas").hidden = false;
     const rec = $("#recebidos"); rec.replaceChildren();
     if (recebidos.length) {
       rec.appendChild(el("h2", { text: "O que você já enviou" }));
